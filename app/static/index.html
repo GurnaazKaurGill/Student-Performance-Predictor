@@ -28,9 +28,16 @@
         <li><button class="nav-item" data-view="about">About</button></li>
       </ul>
 
-      <a class="sidebar-footer" href="https://github.com/GurnaazKaurGill/Student-Performance-Predictor" target="_blank" rel="noopener">
-        View source on GitHub ↗
-      </a>
+      <div class="sidebar-footer">
+        <span class="sidebar-footer-name">Built by Gurnaaz Kaur</span>
+        <div class="sidebar-footer-links">
+          <a href="https://www.linkedin.com/in/gurnaazkaur/" target="_blank" rel="noopener">LinkedIn</a>
+          <span aria-hidden="true">·</span>
+          <a href="https://github.com/GurnaazKaurGill/" target="_blank" rel="noopener">GitHub</a>
+          <span aria-hidden="true">·</span>
+          <a href="https://github.com/GurnaazKaurGill/Student-Performance-Predictor" target="_blank" rel="noopener">Source</a>
+        </div>
+      </div>
     </nav>
 
     <!-- ============ MAIN CONTENT ============ -->
@@ -108,7 +115,7 @@
             </form>
           </div>
 
-          <div class="panel">
+          <div class="panel result-panel">
             <div id="result-empty" class="empty-state">
               <p>Fill in the form and predict to see the result and a breakdown of what shaped it.</p>
             </div>
@@ -173,7 +180,7 @@
         <ol class="pipeline-steps">
           <li><span class="step-num">01</span><div><h3>Data ingestion</h3><p>Raw CSV is loaded and column names are standardized.</p></div></li>
           <li><span class="step-num">02</span><div><h3>Data validation</h3><p>Fail-fast checks for missing columns, bad types, duplicates, and out-of-range scores.</p></div></li>
-          <li><span class="step-num">03</span><div><h3>Feature engineering</h3><p>Only demographic and preparatory columns are used. Reading and writing scores are deliberately excluded, see Model Performance.</p></div></li>
+          <li><span class="step-num">03</span><div><h3>Feature engineering</h3><p>Only demographic and preparatory columns are used. Reading and writing scores are deliberately excluded — see Model Performance.</p></div></li>
           <li><span class="step-num">04</span><div><h3>Preprocessing</h3><p>Scaling and one-hot encoding via an explicit allow-list of permitted columns.</p></div></li>
           <li><span class="step-num">05</span><div><h3>Training &amp; tuning</h3><p>Linear Regression and Random Forest are compared; Random Forest is tuned with RandomizedSearchCV.</p></div></li>
           <li><span class="step-num">06</span><div><h3>Explainability</h3><p>SHAP computes an exact, per-prediction breakdown of each feature's effect.</p></div></li>
@@ -193,6 +200,8 @@
           <p>Everything past that point exists to make the prediction trustworthy rather than just accurate-looking: SHAP explains every individual prediction, and a subgroup fairness audit checks whether that reasoning holds up consistently across demographic groups, rather than assuming it does.</p>
           <h3>Stack</h3>
           <p>Python, pandas, scikit-learn, SHAP, FastAPI, Pydantic, with this dashboard as plain HTML, CSS, and JavaScript, no framework or build step.</p>
+          <h3>Built by</h3>
+          <p>Gurnaaz Kaur · <a href="https://www.linkedin.com/in/gurnaazkaur/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/GurnaazKaurGill/" target="_blank" rel="noopener">GitHub</a></p>
         </div>
       </section>
 

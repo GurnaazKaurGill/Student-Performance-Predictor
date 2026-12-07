@@ -207,7 +207,7 @@ async function loadModelPerformance() {
           An earlier version used the student's reading and writing scores as
           features. Since those come from the same exam sitting as the
           target, this leaked the answer rather than predicting it. Removing
-          them raised RMSE from ${before} to ${after} — worse-looking, and
+          them raised RMSE from ${before} to ${after} - worse-looking, and
           genuinely honest.
         </p>
       </div>

@@ -62,6 +62,7 @@ body {
 --------------------------------------------------------- */
 .app {
   display: flex;
+  align-items: flex-start;
   min-height: 100vh;
 }
 
@@ -149,18 +150,37 @@ body {
 }
 
 .sidebar-footer {
+  padding: 12px 12px 4px 12px;
+  border-top: 1px solid var(--sidebar-line);
+  margin-top: 12px;
+}
+
+.sidebar-footer-name {
   display: block;
   font-size: 12px;
   color: var(--sidebar-text);
+  margin-bottom: 6px;
+}
+
+.sidebar-footer-links {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+}
+
+.sidebar-footer-links a {
+  color: var(--sidebar-text);
   text-decoration: none;
-  padding: 10px 12px;
-  border-top: 1px solid var(--sidebar-line);
-  margin-top: 12px;
   transition: color 0.15s var(--ease);
 }
 
-.sidebar-footer:hover {
+.sidebar-footer-links a:hover {
   color: var(--sidebar-text-active);
+}
+
+.sidebar-footer-links span {
+  color: rgba(255, 255, 255, 0.25);
 }
 
 /* ---------------------------------------------------------
@@ -217,7 +237,9 @@ body {
   padding: clamp(22px, 3vw, 28px);
 }
 
-
+.panel + .panel {
+  margin-top: 18px;
+}
 
 .panel h2 {
   font-size: 14.5px;
@@ -387,9 +409,8 @@ button[type="submit"].loading .btn-spinner {
 /* ---------------------------------------------------------
    Result panel
 --------------------------------------------------------- */
-.result-panel {
-  min-height: 100%;
-}
+/* .result-panel now relies entirely on the shared .panel styling —
+   it sized to the full viewport height before this was removed. */
 
 .empty-state {
   display: flex;
@@ -821,6 +842,18 @@ button[type="submit"].loading .btn-spinner {
   font-weight: 600;
   color: var(--ink);
   margin: 20px 0 8px 0;
+}
+
+.about-panel a {
+  color: var(--gold-ink);
+  font-weight: 500;
+  text-decoration: none;
+  border-bottom: 1px solid var(--gold-line);
+  transition: border-color 0.15s var(--ease);
+}
+
+.about-panel a:hover {
+  border-color: var(--gold);
 }
 
 /* ---------------------------------------------------------
