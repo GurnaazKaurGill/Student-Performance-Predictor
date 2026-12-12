@@ -409,7 +409,7 @@ button[type="submit"].loading .btn-spinner {
 /* ---------------------------------------------------------
    Result panel
 --------------------------------------------------------- */
-/* .result-panel now relies entirely on the shared .panel styling —
+/* .result-panel now relies entirely on the shared .panel styling,
    it sized to the full viewport height before this was removed. */
 
 .empty-state {
@@ -758,6 +758,15 @@ button[type="submit"].loading .btn-spinner {
 
 .compare-fill.is-final {
   background: var(--gold);
+}
+
+.compare-fill.is-baseline {
+  background: var(--ink-25);
+}
+
+.compare-label-row {
+  flex-wrap: wrap;
+  gap: 2px 12px;
 }
 
 /* ---------------------------------------------------------

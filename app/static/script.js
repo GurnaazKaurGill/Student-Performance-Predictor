@@ -253,8 +253,131 @@ async function loadModelPerformance() {
       requestAnimationFrame(() => { el.style.width = `${el.dataset.width}%`; });
     });
 
+    // Extra analysis panels load independently, so a missing report never
+    // breaks the rest of this page.
+    await appendModelAnalysis(container, data);
+
   } catch (err) {
     container.innerHTML = `<div class="error">${err.message}</div>`;
+  }
+}
+
+/* ---------------------------------------------------------
+   Extra Model Performance panels: headline numbers, the wider model
+   comparison, and feature ablation. Each reads a real report endpoint.
+--------------------------------------------------------- */
+async function fetchReport(url) {
+  try {
+    const response = await fetch(url);
+    const data = await response.json();
+    if (!response.ok) return { ok: false, message: data.detail || "Unavailable" };
+    return { ok: true, rows: data.rows };
+  } catch (err) {
+    return { ok: false, message: err.message };
+  }
+}
+
+function unavailablePanel(title, message) {
+  return `<div class="panel"><h2>${title}</h2><p class="panel-note">Not available yet. ${message}</p></div>`;
+}
+
+async function appendModelAnalysis(container, modelInfo) {
+  try {
+    const [comparison, importance] = await Promise.all([
+      fetchReport("/model-comparison"),
+      fetchReport("/feature-importance"),
+    ]);
+
+    let html = "";
+
+    // Headline numbers: how much the model explains, and how trustworthy its ranges are.
+    const stats = [];
+    if (comparison.ok) {
+      const finalRow = comparison.rows.find(
+        (r) => r.model.toLowerCase() === modelInfo.final_model.toLowerCase()
+      );
+      if (finalRow) {
+        stats.push({ value: finalRow.test_r2.toFixed(2), label: "Test R²: share of score variation explained" });
+      }
+    }
+    if (modelInfo.intervals) {
+      const iv = modelInfo.intervals;
+      stats.push({ value: `${(iv.test_coverage * 100).toFixed(1)}%`, label: `Actual coverage of the ${Math.round(iv.level * 100)}% prediction range` });
+      stats.push({ value: `${iv.test_avg_width.toFixed(1)} pts`, label: "Average prediction range width" });
+    }
+    if (stats.length) {
+      html += `<div class="stat-grid">${stats.map((s) =>
+        `<div class="stat-card"><div class="stat-value">${s.value}</div><div class="stat-label">${s.label}</div></div>`
+      ).join("")}</div>`;
+    }
+
+    // Wider model comparison.
+    if (comparison.ok) {
+      const rows = [...comparison.rows].sort((a, b) => a.cv_rmse_mean - b.cv_rmse_mean);
+      const maxCv = Math.max(...rows.map((r) => r.cv_rmse_mean));
+      const avgStd = rows.reduce((sum, r) => sum + r.cv_rmse_std, 0) / rows.length;
+      const rowsHtml = rows.map((r) => {
+        const isBaseline = r.model.toLowerCase().includes("baseline");
+        return `
+          <div class="compare-row">
+            <div class="compare-label-row">
+              <span class="compare-label">${r.model}</span>
+              <span class="compare-value">CV ${r.cv_rmse_mean.toFixed(2)} (±${r.cv_rmse_std.toFixed(2)}) · test ${r.test_rmse.toFixed(2)} · R² ${r.test_r2.toFixed(2)}</span>
+            </div>
+            <div class="compare-track">
+              <div class="compare-fill ${isBaseline ? "is-baseline" : ""}" data-width="${(r.cv_rmse_mean / maxCv) * 100}"></div>
+            </div>
+          </div>`;
+      }).join("");
+      html += `
+        <div class="panel">
+          <h2>Wider model comparison</h2>
+          <p class="panel-note">
+            Cross-validated error on the training set, the fair basis for comparing models.
+            Typical fold-to-fold variation is about ±${avgStd.toFixed(1)}, so models closer
+            than that are effectively tied. The mean-guess baseline shows what no model at
+            all would score. Lower is better.
+          </p>
+          ${rowsHtml}
+        </div>`;
+    } else {
+      html += unavailablePanel("Wider model comparison", comparison.message);
+    }
+
+    // Feature ablation.
+    if (importance.ok) {
+      const maxInc = Math.max(...importance.rows.map((r) => r.rmse_increase), 0.01);
+      const rowsHtml = importance.rows.map((r) => `
+          <div class="compare-row">
+            <div class="compare-label-row">
+              <span class="compare-label">${r.feature}</span>
+              <span class="compare-value">+${r.rmse_increase.toFixed(2)} RMSE (+${r.increase_pct.toFixed(1)}%)</span>
+            </div>
+            <div class="compare-track">
+              <div class="compare-fill" data-width="${Math.max(0, r.rmse_increase / maxInc) * 100}"></div>
+            </div>
+          </div>`).join("");
+      html += `
+        <div class="panel">
+          <h2>What each feature contributes</h2>
+          <p class="panel-note">
+            How much worse the cross-validated error gets when that feature is removed from
+            the deployed model. A small bar means the feature adds little, which strengthens
+            the case for dropping sensitive features such as race/ethnicity.
+          </p>
+          ${rowsHtml}
+        </div>`;
+    } else {
+      html += unavailablePanel("What each feature contributes", importance.message);
+    }
+
+    const before = container.querySelectorAll(".compare-fill").length;
+    container.insertAdjacentHTML("beforeend", html);
+    Array.from(container.querySelectorAll(".compare-fill")).slice(before).forEach((el) => {
+      requestAnimationFrame(() => { el.style.width = `${el.dataset.width}%`; });
+    });
+  } catch (err) {
+    console.error("Could not load extra model analysis:", err);
   }
 }
 
@@ -284,7 +407,7 @@ async function loadFairnessAudit() {
         return `
           <div class="bar-row">
             <div class="bar-label-row">
-              <span class="bar-label">${r.category} <span style="color:var(--ink-45); font-weight:400;">(n=${r.count}, RMSE ${r.rmse.toFixed(1)})</span></span>
+              <span class="bar-label">${r.category} <span style="color:var(--ink-45); font-weight:400;">(n=${r.count}, RMSE ${r.rmse.toFixed(1)}${r.interval_coverage != null ? `, range covers ${Math.round(r.interval_coverage * 100)}%` : ""})</span></span>
               <span class="bar-value ${isPositive ? "positive" : "negative"}">${sign}${r.avg_shap_contribution.toFixed(2)}</span>
             </div>
             <div class="bar-track">

@@ -8,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.pipeline.predict_pipeline import PredictPipeline
+from src.models.intervals import load_intervals
 from src.pipeline.explain_pipeline import ExplainPipeline
 from src.utils.logger import get_logger
 
@@ -101,13 +102,41 @@ def model_info():
     """
     try:
         with open("artifacts/metrics.json") as f:
-            return json.load(f)
+            metrics = json.load(f)
+        # Prediction-interval settings, if the model was trained with them.
+        metrics["intervals"] = load_intervals()
+        return metrics
     except FileNotFoundError:
         raise HTTPException(
             status_code=404,
             detail="No metrics found. Run the training pipeline first: "
                    "python -m src.pipeline.training_pipeline",
         )
+
+
+def _read_report(path: str, hint: str) -> dict:
+    """Reads a CSV report into JSON rows, or returns a clear 404 that says
+    which command creates it (never fabricated data)."""
+    try:
+        return {"rows": pd.read_csv(path).to_dict(orient="records")}
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail=f"No report found. Run it first: {hint}")
+
+
+@app.get("/model-comparison")
+def model_comparison():
+    """Wider comparison of eleven regression models under identical,
+    cross-validated conditions (reports/model_comparison.csv)."""
+    return _read_report("reports/model_comparison.csv",
+                        "python -m src.models.compare_models")
+
+
+@app.get("/feature-importance")
+def feature_importance():
+    """How much worse the cross-validated error gets when each feature is
+    removed (reports/feature_ablation.csv)."""
+    return _read_report("reports/feature_ablation.csv",
+                        "python -m src.models.feature_ablation")
 
 
 @app.get("/fairness-audit")
