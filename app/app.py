@@ -1,8 +1,11 @@
 import json
+from contextlib import asynccontextmanager
+from typing import Literal
+
 import pandas as pd
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from src.pipeline.predict_pipeline import PredictPipeline
 from src.pipeline.explain_pipeline import ExplainPipeline
@@ -10,25 +13,28 @@ from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Runs once at startup (replaces the deprecated @app.on_event("startup")).
+    print("\n" + "=" * 60)
+    print("Student Performance Predictor is ready:")
+    print("  Frontend:  http://127.0.0.1:8000/ui/")
+    print("  API docs:  http://127.0.0.1:8000/docs")
+    print("=" * 60 + "\n")
+    yield
+
+
 app = FastAPI(
     title="Student Performance Predictor",
     description="Predicts a student's math score from demographic and preparation details.",
-    version="1.0.0",
+    version="1.1.0",
+    lifespan=lifespan,
 )
 
 # Loaded once at startup, same reasoning as before: loading a model from
 # disk on every request would be slow.
 pipeline = PredictPipeline()
 explainer = ExplainPipeline()
-
-
-@app.on_event("startup")
-def announce_urls():
-    print("\n" + "=" * 60)
-    print("Student Performance Predictor is ready:")
-    print("  Frontend:  http://127.0.0.1:8000/ui/")
-    print("  API docs:  http://127.0.0.1:8000/docs")
-    print("=" * 60 + "\n")
 
 
 class StudentInput(BaseModel):
@@ -42,14 +48,23 @@ class StudentInput(BaseModel):
     This replaces the manual `missing = [...]` check we wrote by hand
     in the Flask version.
     """
-    gender: str = Field(examples=["female"])
-    race_ethnicity: str = Field(examples=["group B"], alias="race/ethnicity")
-    parental_level_of_education: str = Field(examples=["bachelor's degree"])
-    lunch: str = Field(examples=["standard"])
-    test_preparation_course: str = Field(examples=["completed"])
+    # Literal types restrict each field to the categories the model was
+    # trained on. An unknown category used to be silently turned into
+    # all-zeros by the encoder, giving a prediction that looked normal but
+    # was quietly wrong. Now it is rejected with a clear 422 error, and
+    # /docs shows the allowed values.
+    gender: Literal["female", "male"] = Field(examples=["female"])
+    race_ethnicity: Literal[
+        "group A", "group B", "group C", "group D", "group E"
+    ] = Field(examples=["group B"], alias="race/ethnicity")
+    parental_level_of_education: Literal[
+        "some high school", "high school", "some college",
+        "associate's degree", "bachelor's degree", "master's degree",
+    ] = Field(examples=["bachelor's degree"])
+    lunch: Literal["standard", "free/reduced"] = Field(examples=["standard"])
+    test_preparation_course: Literal["none", "completed"] = Field(examples=["completed"])
 
-    class Config:
-        populate_by_name = True
+    model_config = ConfigDict(populate_by_name=True)
 
 
 @app.get("/")
@@ -61,11 +76,12 @@ def home():
 def predict(student: StudentInput):
     try:
         input_dict = student.model_dump(by_alias=True)
-        prediction = pipeline.predict(input_dict)
+        result = pipeline.predict_with_interval(input_dict)
         explanation = explainer.explain(input_dict)
 
         return {
-            "predicted_math_score": prediction,
+            "predicted_math_score": result["prediction"],
+            "interval": result["interval"],
             "base_value": explanation["base_value"],
             "contributions": explanation["contributions"],
         }
