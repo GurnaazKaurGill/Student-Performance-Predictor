@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from src.pipeline.predict_pipeline import PredictPipeline
 from src.models.intervals import load_intervals
 from src.pipeline.explain_pipeline import ExplainPipeline
+from src.pipeline.model_card import build_model_card
 from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -121,6 +122,17 @@ def _read_report(path: str, hint: str) -> dict:
         return {"rows": pd.read_csv(path).to_dict(orient="records")}
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail=f"No report found. Run it first: {hint}")
+
+
+@app.get("/model-card")
+def model_card():
+    """The model card: intended use, data, performance (including per group),
+    limitations and ethics. Numbers are read from the real artifacts and
+    reports each time, so it cannot go stale."""
+    try:
+        return build_model_card()
+    except FileNotFoundError as err:
+        raise HTTPException(status_code=404, detail=str(err))
 
 
 @app.get("/model-comparison")

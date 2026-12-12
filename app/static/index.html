@@ -24,6 +24,7 @@
         <li><button class="nav-item" data-view="model">Model Performance</button></li>
         <li><button class="nav-item" data-view="fairness">Fairness Audit</button></li>
         <li><button class="nav-item" data-view="dataset">Dataset Overview</button></li>
+        <li><button class="nav-item" data-view="modelcard">Model Card</button></li>
         <li><button class="nav-item" data-view="pipeline">Pipeline</button></li>
         <li><button class="nav-item" data-view="about">About</button></li>
       </ul>
@@ -176,6 +177,15 @@
           <p>Live summary statistics computed directly from the raw training data.</p>
         </header>
         <div id="dataset-content" class="loading-text">Loading dataset summary…</div>
+      </section>
+
+      <!-- ---------- MODEL CARD ---------- -->
+      <section id="view-modelcard" class="view">
+        <header class="view-header">
+          <h1>Model Card</h1>
+          <p>What this model is for, what data it learned from, how it performs for different groups, and where it should not be used. Every number is read from the project's real reports.</p>
+        </header>
+        <div id="modelcard-content" class="loading-text">Loading model card…</div>
       </section>
 
       <!-- ---------- PIPELINE ---------- -->

@@ -16,6 +16,7 @@ function showView(name) {
     if (name === "model") loadModelPerformance();
     if (name === "fairness") loadFairnessAudit();
     if (name === "dataset") loadDatasetOverview();
+    if (name === "modelcard") loadModelCard();
   }
 }
 
@@ -495,6 +496,78 @@ async function loadDatasetOverview() {
       setTimeout(() => { el.style.width = `${el.dataset.width}%`; }, i * 20);
     });
 
+  } catch (err) {
+    container.innerHTML = `<div class="error">${err.message}</div>`;
+  }
+}
+
+/* =========================================================
+   Model Card view
+========================================================= */
+async function loadModelCard() {
+  const container = document.getElementById("modelcard-content");
+
+  try {
+    const response = await fetch("/model-card");
+    const card = await response.json();
+    if (!response.ok) throw new Error(card.detail || "Failed to load the model card");
+
+    const list = (items) => `<ul class="card-list">${items.map((x) => `<li>${x}</li>`).join("")}</ul>`;
+    const pair = (c) => `${c.category} (${c.value})`;
+
+    const details = `<dl class="kv">${card.details.map((d) =>
+      `<dt>${d.label}</dt><dd>${d.value}</dd>`).join("")}</dl>`;
+
+    const stats = card.performance.overall.map((m) =>
+      `<div class="stat-card"><div class="stat-value">${m.value}</div><div class="stat-label">${m.label}</div></div>`
+    ).join("");
+
+    const groupRows = card.performance.groups.map((g) => {
+      const cov = g.coverage_lowest ? `${g.coverage_lowest.category} (${Math.round(g.coverage_lowest.value * 100)}%)` : "n/a";
+      return `<tr>
+        <td>${g.group}</td>
+        <td>${pair(g.rmse_lowest)}</td>
+        <td>${pair(g.rmse_highest)}</td>
+        <td>${cov}</td>
+        <td>${g.smallest_group}</td>
+      </tr>`;
+    }).join("");
+
+    const groupTable = card.performance.groups.length ? `
+      <h3 class="card-subhead">Accuracy and reliability by group</h3>
+      <div class="table-scroll">
+        <table class="gap-table">
+          <thead><tr><th>Feature</th><th>Lowest RMSE</th><th>Highest RMSE</th><th>Lowest range coverage</th><th>Smallest group</th></tr></thead>
+          <tbody>${groupRows}</tbody>
+        </table>
+      </div>` : "";
+
+    container.innerHTML = `
+      <div class="panel"><h2>Model details</h2>${details}</div>
+
+      <div class="panel">
+        <h2>Intended use</h2>
+        <h3 class="card-subhead">Primary uses</h3>${list(card.intended_use.primary)}
+        <h3 class="card-subhead">Intended users</h3>${list(card.intended_use.users)}
+        <h3 class="card-subhead">Out of scope</h3>${list(card.intended_use.out_of_scope)}
+      </div>
+
+      <div class="panel">
+        <h2>Data</h2>
+        <dl class="kv"><dt>Dataset</dt><dd>${card.data.name}</dd><dt>Size</dt><dd>${card.data.size}</dd></dl>
+        ${list(card.data.notes)}
+      </div>
+
+      <div class="panel">
+        <h2>Performance</h2>
+        <div class="stat-grid">${stats}</div>
+        ${groupTable}
+      </div>
+
+      <div class="panel"><h2>Limitations</h2>${list(card.limitations)}</div>
+      <div class="panel"><h2>Ethical considerations</h2>${list(card.ethics)}</div>
+      <div class="panel callout-panel"><h2>Recommendations</h2>${list(card.recommendations)}</div>
+    `;
   } catch (err) {
     container.innerHTML = `<div class="error">${err.message}</div>`;
   }
