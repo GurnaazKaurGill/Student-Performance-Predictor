@@ -8,6 +8,8 @@ behavioral group to check two separate questions:
   1. Does the model's reasoning (SHAP contribution) systematically
      favor or penalize any group, on average?
   2. Is the model's accuracy (RMSE) meaningfully different for any group?
+  3. Do the prediction intervals deliver their promised coverage for every
+     group, or only on average?
 
 These are genuinely different questions. A model can be equally
 *accurate* across groups while still *reasoning* about them differently,
@@ -40,6 +42,7 @@ from sklearn.model_selection import train_test_split
 from src.data.ingestion import DataIngestion
 from src.data.validation import DataValidation
 from src.features.engineering import FeatureEngineering
+from src.models.intervals import interval_hits, load_intervals
 from src.pipeline.explain_pipeline import ExplainPipeline, FEATURE_DISPLAY_NAMES
 from src.utils.logger import get_logger
 
@@ -110,6 +113,14 @@ def run_audit():
         raise RuntimeError(f"SHAP additivity check failed (max gap {gap:.6f}); audit stopped.")
     logger.info(f"Additivity check passed (max gap {gap:.2e})")
 
+    # Prediction-interval reliability per group (None if intervals not trained yet)
+    intervals = load_intervals()
+    hits = None
+    if intervals is not None:
+        hits = interval_hits(
+            y_test, predictions, intervals["lower_offset"], intervals["upper_offset"]
+        )
+
     rows = []
 
     def add_rows(display_name, labels, feature_key):
@@ -122,6 +133,9 @@ def run_audit():
                 "count": int(mask.sum()),
                 "avg_shap_contribution": round(float(totals.loc[mask, feature_key].mean()), 2),
                 "rmse": round(float(np.sqrt(squared_errors[mask].mean())), 2),
+                "interval_coverage": (
+                    round(float(hits[mask].mean()), 3) if hits is not None else None
+                ),
             })
 
     for col in CATEGORICAL:

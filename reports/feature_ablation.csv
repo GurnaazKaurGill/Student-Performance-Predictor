@@ -1,0 +1,6 @@
+feature,cv_rmse_without,cv_rmse_full,rmse_increase,increase_pct
+Standard Lunch,14.23,13.08,1.15,8.8
+Completed Test Prep,13.38,13.08,0.3,2.3
+Race/Ethnicity,13.35,13.08,0.27,2.1
+Gender,13.25,13.08,0.17,1.3
+Parental Education,13.2,13.08,0.12,0.9

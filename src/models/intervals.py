@@ -67,13 +67,21 @@ def apply_interval(prediction, lower_offset, upper_offset):
     return lower, upper
 
 
-def interval_coverage(y_true, y_pred, lower_offset, upper_offset):
-    """Share of true scores inside their interval, and the average width."""
+def interval_hits(y_true, y_pred, lower_offset, upper_offset):
+    """Per-student True/False: did the real score land inside its interval?"""
     y_true = np.asarray(y_true, dtype=float)
     y_pred = np.asarray(y_pred, dtype=float)
     lower = np.clip(y_pred + lower_offset, 0, 100)
     upper = np.clip(y_pred + upper_offset, 0, 100)
-    inside = (y_true >= lower) & (y_true <= upper)
+    return (y_true >= lower) & (y_true <= upper)
+
+
+def interval_coverage(y_true, y_pred, lower_offset, upper_offset):
+    """Share of true scores inside their interval, and the average width."""
+    inside = interval_hits(y_true, y_pred, lower_offset, upper_offset)
+    y_pred = np.asarray(y_pred, dtype=float)
+    lower = np.clip(y_pred + lower_offset, 0, 100)
+    upper = np.clip(y_pred + upper_offset, 0, 100)
     return float(inside.mean()), float((upper - lower).mean())
 
 
