@@ -36,6 +36,7 @@ const scoreNumber = document.getElementById("score-number");
 const explanationBox = document.getElementById("explanation");
 const baseValueSpan = document.getElementById("base-value");
 const barsContainer = document.getElementById("bars");
+const barsTotal = document.getElementById("bars-total");
 
 const errorBox = document.getElementById("error");
 
@@ -112,6 +113,14 @@ form.addEventListener("submit", async function (event) {
 
     baseValueSpan.textContent = data.base_value;
     renderBars(barsContainer, data.contributions);
+
+    // Shows that the bars reconcile with the prediction: baseline plus the
+    // net effect of every factor equals the predicted score.
+    const shift = data.predicted_math_score - data.base_value;
+    barsTotal.textContent =
+      `Baseline ${data.base_value.toFixed(2)} ${shift >= 0 ? "+" : "-"} ` +
+      `${Math.abs(shift).toFixed(2)} (net effect of all factors) = ` +
+      `${data.predicted_math_score.toFixed(2)} predicted`;
     explanationBox.classList.remove("hidden");
 
   } catch (err) {
@@ -207,7 +216,7 @@ async function loadModelPerformance() {
           An earlier version used the student's reading and writing scores as
           features. Since those come from the same exam sitting as the
           target, this leaked the answer rather than predicting it. Removing
-          them raised RMSE from ${before} to ${after} - worse-looking, and
+          them raised RMSE from ${before} to ${after}, which looks worse and is
           genuinely honest.
         </p>
       </div>

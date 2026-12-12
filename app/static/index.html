@@ -132,10 +132,11 @@
               <h2>What shaped this prediction</h2>
               <p class="explanation-subtitle">
                 Starting from a baseline of <span id="base-value"></span>,
-                the average score across the training data, here is what
-                moved this result up or down.
+                the model's average prediction across a sample of training
+                students, here is what moved this result up or down.
               </p>
               <div id="bars"></div>
+              <p id="bars-total" class="bars-total"></p>
             </section>
 
             <div id="error" class="error hidden" role="alert"></div>
@@ -180,7 +181,7 @@
         <ol class="pipeline-steps">
           <li><span class="step-num">01</span><div><h3>Data ingestion</h3><p>Raw CSV is loaded and column names are standardized.</p></div></li>
           <li><span class="step-num">02</span><div><h3>Data validation</h3><p>Fail-fast checks for missing columns, bad types, duplicates, and out-of-range scores.</p></div></li>
-          <li><span class="step-num">03</span><div><h3>Feature engineering</h3><p>Only demographic and preparatory columns are used. Reading and writing scores are deliberately excluded — see Model Performance.</p></div></li>
+          <li><span class="step-num">03</span><div><h3>Feature engineering</h3><p>Only demographic and preparatory columns are used. Reading and writing scores are deliberately excluded (see Model Performance).</p></div></li>
           <li><span class="step-num">04</span><div><h3>Preprocessing</h3><p>Scaling and one-hot encoding via an explicit allow-list of permitted columns.</p></div></li>
           <li><span class="step-num">05</span><div><h3>Training &amp; tuning</h3><p>Linear Regression and Random Forest are compared; Random Forest is tuned with RandomizedSearchCV.</p></div></li>
           <li><span class="step-num">06</span><div><h3>Explainability</h3><p>SHAP computes an exact, per-prediction breakdown of each feature's effect.</p></div></li>
@@ -196,12 +197,12 @@
         </header>
 
         <div class="panel about-panel">
-          <p>This project began as a straightforward regression task: predict a student's math score from their background. Partway through, it turned out an earlier version was quietly cheating, using the student's reading and writing scores, from the same exam sitting, as inputs. That produced a suspiciously good RMSE of about 5.3. Once removed, the honest RMSE landed closer to 14.2. That correction, not the model itself, is the actual center of this project.</p>
+          <p>This project began as a straightforward regression task: predict a student's math score from their background. Partway through, it turned out an earlier version was quietly cheating by using the student's reading and writing scores, from the same exam sitting, as inputs. That produced a suspiciously good RMSE of about 5.3. Once removed, the honest RMSE landed closer to 14.2. That correction, not the model itself, is the actual center of this project.</p>
           <p>Everything past that point exists to make the prediction trustworthy rather than just accurate-looking: SHAP explains every individual prediction, and a subgroup fairness audit checks whether that reasoning holds up consistently across demographic groups, rather than assuming it does.</p>
           <h3>Stack</h3>
           <p>Python, pandas, scikit-learn, SHAP, FastAPI, Pydantic, with this dashboard as plain HTML, CSS, and JavaScript, no framework or build step.</p>
           <h3>Built by</h3>
-          <p>Gurnaaz Kaur · <a href="https://www.linkedin.com/in/gurnaazkaur/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/GurnaazKaurGill/" target="_blank" rel="noopener">GitHub</a></p>
+          <p>Gurnaaz Kaur: <a href="https://www.linkedin.com/in/gurnaazkaur/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/GurnaazKaurGill/" target="_blank" rel="noopener">GitHub</a></p>
         </div>
       </section>
 

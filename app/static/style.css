@@ -557,6 +557,16 @@ button[type="submit"].loading .btn-spinner {
 .bar-fill.positive { background: var(--positive); left: 50%; }
 .bar-fill.negative { background: var(--negative); right: 50%; }
 
+.bars-total {
+  margin: 18px 0 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-soft);
+  font-size: 12.5px;
+  color: var(--ink-70);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+
 .error {
   margin-top: 18px;
   padding: 13px 15px;
