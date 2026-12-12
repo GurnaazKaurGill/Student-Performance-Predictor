@@ -107,6 +107,7 @@ Student-Performance-Predictor/
 │   │   ├── train.py
 │   │   ├── intervals.py
 │   │   ├── compare_models.py
+│   │   ├── feature_ablation.py
 │   │
 │   ├── pipeline/
 │   │   ├── training_pipeline.py
@@ -132,6 +133,7 @@ Student-Performance-Predictor/
 │   ├── fairness_standard_lunch.png
 │   ├── fairness_completed_test_prep.png
 │   ├── model_comparison.csv
+│   ├── feature_ablation.csv
 │
 ├── app/
 │   ├── app.py
@@ -144,6 +146,7 @@ Student-Performance-Predictor/
 │   ├── test_explain_additivity.py
 │   ├── test_intervals.py
 │   ├── test_api.py
+│   ├── test_reports.py
 │
 ├── logs/
 ├── notebooks/
@@ -334,6 +337,8 @@ Implemented `fairness_audit.py`, a standalone analysis script (`python -m src.pi
 
 **Key finding:** Race/ethnicity showed the widest spread of any feature audited. Group E averaged a **+6.78** contribution while Group A averaged **−2.30**, a swing of about 9 points between otherwise-identical students based on this category alone. Group E was also the least accurately predicted group (RMSE 17.12 vs. an overall test RMSE of 14.16), while Group D was the most accurate (RMSE 12.35). This is reported as an honest finding, not resolved or hidden. It raises a legitimate, open question about whether race/ethnicity should remain a permitted input feature at all. The audit checks on every run that its per-feature totals reproduce the model's predictions exactly, and stops if they do not.
 
+A third column, **interval coverage**, reports how often the 80% prediction range actually contains the true score for each group. Coverage is close to the target overall (79.5%) but lower for the groups the model predicts less accurately (for example Group E at 67% and free or reduced lunch at 73%), so the range is least reliable where the model is weakest.
+
 Results are saved to `reports/fairness_audit.csv` and served live through the dashboard's Fairness Audit page.
 
 ---
@@ -345,6 +350,8 @@ Implemented a FastAPI application (`app/app.py`) exposing:
 - `POST /predict`: accepts a student's demographic and preparation details as JSON, returns the predicted math score, an 80% prediction interval, the base value, and the per-feature contribution breakdown
 - `GET /model-info`: real metrics from the last training run, read from `artifacts/metrics.json`
 - `GET /fairness-audit`: the subgroup fairness audit results, read from `reports/fairness_audit.csv`
+- `GET /model-comparison`: the wider eleven-model comparison, read from `reports/model_comparison.csv`
+- `GET /feature-importance`: the feature ablation results, read from `reports/feature_ablation.csv`
 - `GET /dataset-info`: live summary statistics, computed on demand directly from `data/raw/students.csv`
 
 Input validation for `/predict` is handled automatically through a Pydantic model (`StudentInput`), which rejects malformed or incomplete requests with a clear error before they ever reach the model. Each categorical field is restricted to the categories the model was trained on, so an unknown value (for example a misspelled group) is rejected with a 422 error instead of being silently encoded as all zeros and producing a normal-looking but wrong prediction. FastAPI also auto-generates an interactive documentation page at `/docs`.
@@ -356,8 +363,8 @@ Input validation for `/predict` is handled automatically through a Pydantic mode
 Implemented a multi-page dashboard (`app/static/`), served directly through FastAPI's static file support at `/ui/`, with a persistent sidebar and six pages:
 
 - **Predict**: the form, the predicted score with its 80% prediction range, and the SHAP contribution chart with an on-screen check that baseline plus contributions equals the prediction, now with one-click preset examples ("High support" / "Low support") that hold gender and race/ethnicity constant and vary only preparation-related factors, so the comparison isolates what it's meant to demonstrate
-- **Model Performance**: the leakage before/after comparison and a live model comparison chart, fetched from `/model-info`
-- **Fairness Audit**: the full subgroup breakdown from Phase 11, fetched from `/fairness-audit` and rendered with the same diverging bar style used on the Predict page, so the visual language stays consistent across the app
+- **Model Performance**: the leakage before/after comparison, the model selection chart, headline numbers (test R², actual coverage and average width of the prediction range), the wider eleven-model comparison, and a feature ablation showing how much each feature contributes. Fetched from `/model-info`, `/model-comparison` and `/feature-importance`; each extra panel loads independently, so a missing report never breaks the page
+- **Fairness Audit**: the full subgroup breakdown from Phase 11, fetched from `/fairness-audit` and rendered with the same diverging bar style used on the Predict page, and showing each group's size, RMSE and prediction-range coverage, so the visual language stays consistent across the app
 - **Dataset Overview**: live stats and category distributions, fetched from `/dataset-info`
 - **Pipeline**: a step-by-step walkthrough of Phases 1–12, explicitly labeled as documentation rather than a live process
 - **About**: the project's story, centered on the leakage correction, the tech stack, and developer attribution with links to LinkedIn and GitHub, also shown persistently in the sidebar footer
@@ -408,6 +415,10 @@ The tuned Random Forest did not outperform Linear Regression on the held-out tes
 
 `src/models/compare_models.py` evaluates eleven regression models (including Ridge, Lasso, gradient boosting, k-nearest neighbors, support vector regression and a small neural network) under identical conditions: the same leakage-free features and split, preprocessing refit inside every cross-validation fold, and repeated 5-fold cross-validation on the training set. Results are saved to `reports/model_comparison.csv`. The linear models performed best, and the top models differ by less than the fold-to-fold noise, so more complex models do not help. The limit comes from the information in the five features, not from the choice of algorithm.
 
+### Feature ablation
+
+`src/models/feature_ablation.py` refits the deployed model without each feature in turn and measures how much the cross-validated error worsens (results in `reports/feature_ablation.csv`). Lunch type matters most by a wide margin. Race/ethnicity, which raises the most sensitive questions in the fairness audit, matters little: removing it raises the cross-validated error by only about two percent, so dropping it would cost very little.
+
 See Phase 11 above for how this accuracy breaks down across demographic subgroups, and the dashboard's Model Performance page for the same numbers presented live.
 
 ---
@@ -442,6 +453,13 @@ python -m src.pipeline.fairness_audit
 ```
 
 Saves `reports/fairness_audit.csv` and per-feature charts, used by both the standalone report and the dashboard's Fairness Audit page.
+
+The Model Performance page also reads two analysis reports, created by:
+
+```bash
+python -m src.models.compare_models
+python -m src.models.feature_ablation
+```
 
 ### Step 5: Run the API and Dashboard
 
