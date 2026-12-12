@@ -63,10 +63,10 @@ The dataset contains demographic and academic information related to student exa
 - Test preparation course
 
 ### Numerical Features (engineered)
-- `completed_prep` — binary flag, whether the student completed the test preparation course
-- `standard_lunch` — binary flag, whether the student receives standard (vs. free/reduced) lunch
+- `completed_prep`: binary flag, whether the student completed the test preparation course
+- `standard_lunch`: binary flag, whether the student receives standard (vs. free/reduced) lunch
 
-**Note on excluded features:** `reading_score` and `writing_score` are deliberately **not** used as input features, even though they exist in the raw dataset. These two scores come from the same exam sitting as `math_score`, the target variable, and would not be available in any realistic use case where the goal is predicting performance ahead of the exam. An earlier version of this project used them as features, which produced an artificially low error (RMSE ≈ 5.3) by essentially leaking the answer. This was identified and corrected — see Section 12 for before/after numbers.
+**Note on excluded features:** `reading_score` and `writing_score` are deliberately **not** used as input features, even though they exist in the raw dataset. These two scores come from the same exam sitting as `math_score`, the target variable, and would not be available in any realistic use case where the goal is predicting performance ahead of the exam. An earlier version of this project used them as features, which produced an artificially low error (RMSE ≈ 5.3) by essentially leaking the answer. This was identified and corrected. See Section 12 for before/after numbers.
 
 ---
 
@@ -135,6 +135,9 @@ Student-Performance-Predictor/
 │       ├── index.html
 │       ├── style.css
 │       ├── script.js
+│
+├── tests/
+│   ├── test_explain_additivity.py
 │
 ├── logs/
 ├── notebooks/
@@ -213,8 +216,8 @@ Built a fail-fast validation system to ensure data reliability before training.
 ### Phase 4: Feature Engineering (corrected)
 
 Created engineered features using only columns that would be known in advance:
-- `completed_prep` — derived from test preparation course completion
-- `standard_lunch` — derived from lunch type
+- `completed_prep`: derived from test preparation course completion
+- `standard_lunch`: derived from lunch type
 
 `reading_score` and `writing_score` are excluded from feature engineering entirely, since they are outcomes of the same exam sitting as the target variable.
 
@@ -312,7 +315,7 @@ Implemented `ExplainPipeline`, using SHAP (`shap.LinearExplainer`), which:
 - Loads the saved model, preprocessor, and background data sample
 - Computes exact SHAP values for a single prediction (exact, not approximated, since the final model is Linear Regression)
 - Returns a base value (the average prediction across the background sample) and a list of each relevant feature's contribution, in math-score points, sorted by magnitude
-- For one-hot encoded categorical features, only the category the student actually has is returned, avoiding misleading near-zero entries for unselected categories
+- Each feature's contribution is the sum of its SHAP values across all of that feature's one-hot columns, including the columns for categories the student does not have. This makes the base value plus the contributions equal the prediction exactly, and automated tests verify it across all 240 possible inputs
 
 ---
 
@@ -320,10 +323,10 @@ Implemented `ExplainPipeline`, using SHAP (`shap.LinearExplainer`), which:
 
 Implemented `fairness_audit.py`, a standalone analysis script (`python -m src.pipeline.fairness_audit`) that extends explainability from a single prediction to the entire held-out test set, reporting for every demographic and behavioral category:
 
-1. **Average SHAP contribution** — does the model's reasoning systematically favor or penalize this group?
-2. **RMSE** — is the model's accuracy meaningfully different for this group?
+1. **Average SHAP contribution**: does the model's reasoning systematically favor or penalize this group?
+2. **RMSE**: is the model's accuracy meaningfully different for this group?
 
-**Key finding:** Race/ethnicity showed the widest spread of any feature audited. Group E averaged a **+5.55** contribution while Group A averaged **−2.56**, an 8-point swing between otherwise-identical students based on this category alone. Group E was also the least accurately predicted group (RMSE 17.12 vs. an overall test RMSE of 14.16), while Group D was the most accurate (RMSE 12.35). This is reported as an honest finding, not resolved or hidden — it raises a legitimate, open question about whether race/ethnicity should remain a permitted input feature at all.
+**Key finding:** Race/ethnicity showed the widest spread of any feature audited. Group E averaged a **+6.78** contribution while Group A averaged **−2.30**, a swing of about 9 points between otherwise-identical students based on this category alone. Group E was also the least accurately predicted group (RMSE 17.12 vs. an overall test RMSE of 14.16), while Group D was the most accurate (RMSE 12.35). This is reported as an honest finding, not resolved or hidden. It raises a legitimate, open question about whether race/ethnicity should remain a permitted input feature at all. The audit checks on every run that its per-feature totals reproduce the model's predictions exactly, and stops if they do not.
 
 Results are saved to `reports/fairness_audit.csv` and served live through the dashboard's Fairness Audit page.
 
@@ -332,11 +335,11 @@ Results are saved to `reports/fairness_audit.csv` and served live through the da
 ### Phase 12: REST API
 
 Implemented a FastAPI application (`app/app.py`) exposing:
-- `GET /` — health check
-- `POST /predict` — accepts a student's demographic and preparation details as JSON, returns the predicted math score, the base value, and the per-feature contribution breakdown
-- `GET /model-info` — real metrics from the last training run, read from `artifacts/metrics.json`
-- `GET /fairness-audit` — the subgroup fairness audit results, read from `reports/fairness_audit.csv`
-- `GET /dataset-info` — live summary statistics, computed on demand directly from `data/raw/students.csv`
+- `GET /`: health check
+- `POST /predict`: accepts a student's demographic and preparation details as JSON, returns the predicted math score, the base value, and the per-feature contribution breakdown
+- `GET /model-info`: real metrics from the last training run, read from `artifacts/metrics.json`
+- `GET /fairness-audit`: the subgroup fairness audit results, read from `reports/fairness_audit.csv`
+- `GET /dataset-info`: live summary statistics, computed on demand directly from `data/raw/students.csv`
 
 Input validation for `/predict` is handled automatically through a Pydantic model (`StudentInput`), which rejects malformed or incomplete requests with a clear error before they ever reach the model. FastAPI also auto-generates an interactive documentation page at `/docs`.
 
@@ -346,14 +349,14 @@ Input validation for `/predict` is handled automatically through a Pydantic mode
 
 Implemented a multi-page dashboard (`app/static/`), served directly through FastAPI's static file support at `/ui/`, with a persistent sidebar and six pages:
 
-- **Predict** — the original form, result, and SHAP contribution chart, now with one-click preset examples ("High support" / "Low support") that hold gender and race/ethnicity constant and vary only preparation-related factors, so the comparison isolates what it's meant to demonstrate
-- **Model Performance** — the leakage before/after comparison and a live model comparison chart, fetched from `/model-info`
-- **Fairness Audit** — the full subgroup breakdown from Phase 11, fetched from `/fairness-audit` and rendered with the same diverging bar style used on the Predict page, so the visual language stays consistent across the app
-- **Dataset Overview** — live stats and category distributions, fetched from `/dataset-info`
-- **Pipeline** — a step-by-step walkthrough of Phases 1–12, explicitly labeled as documentation rather than a live process
-- **About** — the project's story, centered on the leakage correction, plus the tech stack
+- **Predict**: the original form, result, and SHAP contribution chart, now with one-click preset examples ("High support" / "Low support") that hold gender and race/ethnicity constant and vary only preparation-related factors, so the comparison isolates what it's meant to demonstrate
+- **Model Performance**: the leakage before/after comparison and a live model comparison chart, fetched from `/model-info`
+- **Fairness Audit**: the full subgroup breakdown from Phase 11, fetched from `/fairness-audit` and rendered with the same diverging bar style used on the Predict page, so the visual language stays consistent across the app
+- **Dataset Overview**: live stats and category distributions, fetched from `/dataset-info`
+- **Pipeline**: a step-by-step walkthrough of Phases 1–12, explicitly labeled as documentation rather than a live process
+- **About**: the project's story, centered on the leakage correction, the tech stack, and developer attribution with links to LinkedIn and GitHub, also shown persistently in the sidebar footer
 
-Every page's data is fetched from a real endpoint on first visit rather than hardcoded into the frontend, so the dashboard always reflects whatever the model, audit, and dataset currently say — retraining or re-running the audit updates what the dashboard shows without any frontend change required.
+Every page's data is fetched from a real endpoint on first visit rather than hardcoded into the frontend, so the dashboard always reflects whatever the model, audit, and dataset currently say, so retraining or re-running the audit updates what the dashboard shows without any frontend change required.
 
 Built with plain HTML, CSS, and JavaScript (no framework, no build step), styled around a deliberate ink-and-gold design system, using Geist (an open-source typeface) rather than a default framework font.
 
@@ -384,7 +387,7 @@ With `reading_score` and `writing_score` removed, using only demographic and pre
 
 - **Linear Regression**
 
-The tuned Random Forest did not outperform Linear Regression on the held-out test set, so Linear Regression was automatically selected as the final model. The higher RMSE compared to the earlier (leaked) version is expected and correct — it reflects the model being evaluated on a genuinely harder, more realistic problem. Because the final model is linear, per-prediction SHAP explanations (Phase 10) are computed exactly rather than approximated.
+The tuned Random Forest did not outperform Linear Regression on the held-out test set, so Linear Regression was automatically selected as the final model. The higher RMSE compared to the earlier (leaked) version is expected and correct, because it reflects the model being evaluated on a genuinely harder, more realistic problem. Because the final model is linear, per-prediction SHAP explanations (Phase 10) are computed exactly rather than approximated.
 
 See Phase 11 above for how this accuracy breaks down across demographic subgroups, and the dashboard's Model Performance page for the same numbers presented live.
 
@@ -450,6 +453,14 @@ curl -X POST http://127.0.0.1:8000/predict \
   }'
 ```
 
+### Step 6 (optional): Run the Tests
+
+```bash
+pytest -q
+```
+
+Runs the automated tests, including a check that the explanation bars add up to the prediction for every one of the 240 possible inputs. Requires the model to be trained first.
+
 ---
 
 ## 14. Key Concepts Demonstrated
@@ -468,7 +479,7 @@ curl -X POST http://127.0.0.1:8000/predict \
 - Model explainability using SHAP (Shapley values)
 - Subgroup fairness analysis, separating model reasoning from model accuracy
 - REST API development with FastAPI and Pydantic
-- Live, data-backed dashboard design — every page reads from a real endpoint, never hardcoded
+- Live, data-backed dashboard design: every page reads from a real endpoint, never hardcoded
 - Structured logging
 - Reproducible ML workflows
 
@@ -489,7 +500,7 @@ Development completed up to:
 ## 16. Future Improvements
 
 Planned enhancements:
-- Automated unit tests
+- Broader automated test coverage (currently the explanation layer)
 - Configuration file for paths and hyperparameters
 - Prediction intervals (uncertainty quantification) alongside point predictions
 - Confounding analysis (e.g. checking whether the test-preparation effect holds within each parental-education subgroup, or is partly confounded by it)
@@ -512,10 +523,13 @@ Planned enhancements:
 - FastAPI
 - Pydantic
 - Uvicorn
+- pytest
 - HTML / CSS / JavaScript (dashboard, no framework)
 
 ---
 
 ## 18. Author
 
-Gurnaaz Kaur
+Gurnaaz Kaur Gill
+
+[LinkedIn](https://www.linkedin.com/in/gurnaazkaur/) · [GitHub](https://github.com/GurnaazKaurGill/)
