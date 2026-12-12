@@ -1,4 +1,5 @@
 import joblib
+import numpy as np
 import pandas as pd
 import shap
 
@@ -7,8 +8,8 @@ from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
-# Maps raw preprocessed column names to short, human-readable labels.
-# Kept explicit rather than auto-derived, so the display stays correct
+# Maps each original feature to a short, human-readable label.
+# Kept explicit rather than auto-derived so the display stays correct
 # even if internal naming conventions change later.
 FEATURE_DISPLAY_NAMES = {
     "completed_prep": "Completed Test Prep",
@@ -21,14 +22,25 @@ FEATURE_DISPLAY_NAMES = {
 
 class ExplainPipeline:
     """
-    Computes SHAP-based feature contributions for a single prediction.
+    Computes SHAP-based feature contributions for predictions.
 
     SHAP explains a prediction by comparing it against a "background"
     reference (a real sample of training data) and measuring how much
-    each feature pushes the prediction away from that baseline, in the
+    each input pushes the prediction away from that baseline, in the
     same units as the target (math score points). Because the final
     model is Linear Regression, shap.LinearExplainer computes these
-    values exactly, with no approximation needed.
+    values exactly.
+
+    IMPORTANT (additivity): one-hot encoding turns a single feature such
+    as gender into several columns, and EVERY one of those columns carries
+    part of the feature's effect, including the columns for categories the
+    student does not have. The contribution of the original feature is the
+    SUM across all of its columns. Summing per feature is what makes
+
+        base_value + sum(feature contributions) == prediction
+
+    hold exactly. An earlier version showed only the active column, which
+    understated categorical effects and broke this identity.
     """
 
     def __init__(
@@ -45,71 +57,79 @@ class ExplainPipeline:
         self.raw_feature_names = self.preprocessor.get_feature_names_out()
         self.base_value = round(float(self.explainer.expected_value), 2)
 
+        # feature -> list of (column index, category label or None)
+        self.feature_columns = self._group_columns()
+
         logger.info("Explainability pipeline initialized")
 
+    # ------------------------------------------------------------------
+    # helpers
+    # ------------------------------------------------------------------
     def _title_case(self, text: str) -> str:
-        """
-        Capitalizes each word's first letter without mangling
-        apostrophes the way Python's built-in str.title() does
-        (e.g. "bachelor's degree" -> "Bachelor's Degree", not
-        "Bachelor'S Degree").
-        """
+        """Capitalise each word without mangling apostrophes the way
+        str.title() does ("bachelor's degree" -> "Bachelor's Degree")."""
         return " ".join(word[:1].upper() + word[1:] for word in text.split(" "))
 
-    def _display_name(self, raw_name: str) -> str:
+    def _group_columns(self) -> dict:
+        groups = {}
+        for idx, raw_name in enumerate(self.raw_feature_names):
+            name = raw_name.split("__", 1)[1]  # drop 'num__' / 'cat__'
+            for col in FEATURE_DISPLAY_NAMES:
+                if name == col:
+                    groups.setdefault(col, []).append((idx, None))
+                    break
+                if name.startswith(col + "_"):
+                    groups.setdefault(col, []).append((idx, name[len(col) + 1:]))
+                    break
+        return groups
+
+    def feature_totals(self, X) -> pd.DataFrame:
         """
-        Converts a raw column name like
-        'cat__parental_level_of_education_bachelor's degree' into
-        'Parental Education: Bachelor's Degree'.
+        Per-feature SHAP totals for every row of an already-preprocessed
+        matrix X. Returns a DataFrame with one column per original feature
+        (keyed by raw feature name). Each row satisfies
+
+            base + row.sum() == model prediction   (exactly, up to float error)
         """
-        raw_name = raw_name.split("__", 1)[1]  # drop 'num__' / 'cat__' prefix
+        shap_values = self.explainer.shap_values(X)
+        totals = {
+            col: shap_values[:, [idx for idx, _ in entries]].sum(axis=1)
+            for col, entries in self.feature_columns.items()
+        }
+        return pd.DataFrame(totals)
 
-        for col, label in FEATURE_DISPLAY_NAMES.items():
-            if raw_name == col:
-                return label
-            if raw_name.startswith(col + "_"):
-                value = raw_name[len(col) + 1:]
-                return f"{label}: {self._title_case(value)}"
-
-        return raw_name  # fallback; should not normally be reached
-
+    # ------------------------------------------------------------------
+    # single prediction
+    # ------------------------------------------------------------------
     def explain(self, input_dict: dict) -> dict:
         """
         Returns the base value (average prediction over the background
-        sample) and a list of each relevant feature's contribution for
-        this specific input, in math-score points.
+        sample) and each original feature's total contribution to this
+        specific prediction, in math-score points, largest first.
 
-        For one-hot encoded categorical features, only the category the
-        student actually has is included (e.g. only "Gender: Female",
-        never also a near-zero "Gender: Male" entry), since showing an
-        unselected category's contribution would be misleading.
+        For categorical features the label names the category the student
+        actually has; the number is the feature's full contribution
+        (all of its one-hot columns combined).
         """
         df = pd.DataFrame([input_dict])
         df["math_score"] = 0  # placeholder; unused by feature engineering
-
-        fe = FeatureEngineering(df)
-        df = fe.create_features()
+        df = FeatureEngineering(df).create_features()
 
         X = self.preprocessor.transform(df)
-        shap_values = self.explainer.shap_values(X)[0]
-        x_row = X[0]
+        totals = self.feature_totals(X).iloc[0]
 
         contributions = []
-        for name, shap_val, x_val in zip(self.raw_feature_names, shap_values, x_row):
-            prefix = name.split("__", 1)[0]
-
-            # For categorical (one-hot) features, only include the
-            # category actually present for this input (value == 1).
-            if prefix == "cat" and x_val < 0.5:
-                continue
-
+        for col, entries in self.feature_columns.items():
+            label = FEATURE_DISPLAY_NAMES[col]
+            if entries[0][1] is not None:  # categorical: name the active category
+                active = max(entries, key=lambda e: X[0, e[0]])
+                label = f"{label}: {self._title_case(active[1])}"
             contributions.append({
-                "feature": self._display_name(name),
-                "contribution": round(float(shap_val), 2),
+                "feature": label,
+                "contribution": round(float(totals[col]), 2),
             })
 
         contributions.sort(key=lambda c: abs(c["contribution"]), reverse=True)
-
         logger.info(f"Explanation computed: {len(contributions)} features")
 
         return {
