@@ -66,6 +66,27 @@ if __name__ == "__main__":
     trainer.save_model(final_model)
     logger.info("Final model saved")
 
+    # Prediction intervals: calibrated on out-of-fold residuals from the
+    # training set, then checked once against the untouched test set.
+    from src.models.intervals import (
+        compute_interval_offsets, interval_coverage, save_intervals,
+    )
+
+    intervals = compute_interval_offsets(
+        final_model, preprocessor.preprocessor, train_df, train_df["math_score"]
+    )
+    coverage, avg_width = interval_coverage(
+        y_test.values, final_model.predict(X_test),
+        intervals["lower_offset"], intervals["upper_offset"],
+    )
+    intervals["test_coverage"] = round(coverage, 3)
+    intervals["test_avg_width"] = round(avg_width, 1)
+    save_intervals(intervals)
+    logger.info(
+        f"Prediction intervals saved: {intervals['level']:.0%} nominal, "
+        f"{coverage:.1%} of test scores inside, average width {avg_width:.1f} points"
+    )
+
     # Save a sample of the transformed training data as a "background"
     # reference for SHAP. SHAP explains a prediction by comparing it
     # against what a typical input looks like; this sample is that
