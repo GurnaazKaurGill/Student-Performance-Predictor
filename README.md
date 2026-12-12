@@ -114,6 +114,7 @@ Student-Performance-Predictor/
 │   │   ├── predict_pipeline.py
 │   │   ├── explain_pipeline.py
 │   │   ├── fairness_audit.py
+│   │   ├── model_card.py
 │   │
 │   ├── utils/
 │       ├── logger.py
@@ -147,11 +148,13 @@ Student-Performance-Predictor/
 │   ├── test_intervals.py
 │   ├── test_api.py
 │   ├── test_reports.py
+│   ├── test_model_card.py
 │
 ├── logs/
 ├── notebooks/
 ├── requirements.txt
 ├── README.md
+├── MODEL_CARD.md
 ├── .gitignore
 ```
 
@@ -352,6 +355,7 @@ Implemented a FastAPI application (`app/app.py`) exposing:
 - `GET /fairness-audit`: the subgroup fairness audit results, read from `reports/fairness_audit.csv`
 - `GET /model-comparison`: the wider eleven-model comparison, read from `reports/model_comparison.csv`
 - `GET /feature-importance`: the feature ablation results, read from `reports/feature_ablation.csv`
+- `GET /model-card`: the model card, assembled on each request from the real artifacts and reports
 - `GET /dataset-info`: live summary statistics, computed on demand directly from `data/raw/students.csv`
 
 Input validation for `/predict` is handled automatically through a Pydantic model (`StudentInput`), which rejects malformed or incomplete requests with a clear error before they ever reach the model. Each categorical field is restricted to the categories the model was trained on, so an unknown value (for example a misspelled group) is rejected with a 422 error instead of being silently encoded as all zeros and producing a normal-looking but wrong prediction. FastAPI also auto-generates an interactive documentation page at `/docs`.
@@ -360,12 +364,13 @@ Input validation for `/predict` is handled automatically through a Pydantic mode
 
 ### Phase 13: Interactive Dashboard
 
-Implemented a multi-page dashboard (`app/static/`), served directly through FastAPI's static file support at `/ui/`, with a persistent sidebar and six pages:
+Implemented a multi-page dashboard (`app/static/`), served directly through FastAPI's static file support at `/ui/`, with a persistent sidebar and seven pages:
 
 - **Predict**: the form, the predicted score with its 80% prediction range, and the SHAP contribution chart with an on-screen check that baseline plus contributions equals the prediction, now with one-click preset examples ("High support" / "Low support") that hold gender and race/ethnicity constant and vary only preparation-related factors, so the comparison isolates what it's meant to demonstrate
 - **Model Performance**: the leakage before/after comparison, the model selection chart, headline numbers (test R², actual coverage and average width of the prediction range), the wider eleven-model comparison, and a feature ablation showing how much each feature contributes. Fetched from `/model-info`, `/model-comparison` and `/feature-importance`; each extra panel loads independently, so a missing report never breaks the page
 - **Fairness Audit**: the full subgroup breakdown from Phase 11, fetched from `/fairness-audit` and rendered with the same diverging bar style used on the Predict page, and showing each group's size, RMSE and prediction-range coverage, so the visual language stays consistent across the app
 - **Dataset Overview**: live stats and category distributions, fetched from `/dataset-info`
+- **Model Card**: intended use, data, performance (including per group), limitations, ethical considerations and recommendations, fetched from `/model-card`
 - **Pipeline**: a step-by-step walkthrough of Phases 1–12, explicitly labeled as documentation rather than a live process
 - **About**: the project's story, centered on the leakage correction, the tech stack, and developer attribution with links to LinkedIn and GitHub, also shown persistently in the sidebar footer
 
@@ -381,6 +386,14 @@ A single predicted number implies more certainty than this model has, so every p
 - **Calibration:** on the held-out test set, 79.5% of real scores fell inside the 80% interval, so the interval does what it claims. The average width is about 34 points on a 100-point scale, which honestly reflects how little five background factors can pin down.
 - **Limitation:** the same offsets apply to every student, but error is not equal across groups. Measured coverage is lower for groups the model predicts less accurately (for example Group E and students on free or reduced lunch), so the interval is least reliable where the model is weakest.
 - **Input safety:** categorical API inputs are restricted to trained categories (see Phase 12).
+
+### Phase 15: Model Card
+
+`src/pipeline/model_card.py` builds a model card (Mitchell et al., 2019, "Model Cards for Model Reporting"): a standard document stating what the model is for, what data it learned from, how it performs, and where it should not be used. It is served by `/model-card` for the dashboard and written to `MODEL_CARD.md` for GitHub (`python -m src.pipeline.model_card`).
+
+Every number is read from the real artifacts and reports (saved metrics, prediction-interval settings, model comparison, fairness audit, feature ablation), and the output range is found by predicting every possible input combination, so the card cannot drift out of date. Only the judgement text (intended use, out-of-scope uses, ethical considerations, recommendations) is written by hand. Automated tests check that the card agrees with the saved metrics and the fairness audit.
+
+The card states plainly that the model must not be used to make decisions about individual students, that it is trained on generated data, that it explains only about 18% of score variation, and that its reliability differs across groups.
 
 ---
 
@@ -454,11 +467,12 @@ python -m src.pipeline.fairness_audit
 
 Saves `reports/fairness_audit.csv` and per-feature charts, used by both the standalone report and the dashboard's Fairness Audit page.
 
-The Model Performance page also reads two analysis reports, created by:
+The Model Performance page reads two analysis reports (the first two commands below), and the last command writes the model card to `MODEL_CARD.md`:
 
 ```bash
 python -m src.models.compare_models
 python -m src.models.feature_ablation
+python -m src.pipeline.model_card
 ```
 
 ### Step 5: Run the API and Dashboard
@@ -517,6 +531,7 @@ Runs the automated tests, including a check that the explanation bars add up to 
 - Subgroup fairness analysis, separating model reasoning from model accuracy
 - Prediction intervals from out-of-fold residuals, with calibration checked on held-out data
 - Fair model comparison under identical cross-validated conditions
+- Model documentation (model card) generated from real results
 - Automated testing, including a regression test over all 240 possible inputs
 - REST API development with FastAPI and Pydantic
 - Live, data-backed dashboard design: every page reads from a real endpoint, never hardcoded
@@ -534,7 +549,8 @@ Development completed up to:
 - Subgroup fairness audit across the full test set
 - FastAPI REST API with automatic request validation and metrics/audit/dataset endpoints
 - Prediction intervals and strict input validation
-- Full interactive dashboard with six live, data-backed pages
+- Full interactive dashboard with seven live, data-backed pages
+- Auto-generated model card
 - Automated tests for explanations, intervals and the API contract
 
 ---
