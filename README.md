@@ -105,6 +105,8 @@ Student-Performance-Predictor/
 │   │
 │   ├── models/
 │   │   ├── train.py
+│   │   ├── intervals.py
+│   │   ├── compare_models.py
 │   │
 │   ├── pipeline/
 │   │   ├── training_pipeline.py
@@ -120,6 +122,7 @@ Student-Performance-Predictor/
 │   ├── preprocessor.pkl
 │   ├── background_data.pkl
 │   ├── metrics.json
+│   ├── intervals.json
 │
 ├── reports/
 │   ├── fairness_audit.csv
@@ -128,6 +131,7 @@ Student-Performance-Predictor/
 │   ├── fairness_parental_education.png
 │   ├── fairness_standard_lunch.png
 │   ├── fairness_completed_test_prep.png
+│   ├── model_comparison.csv
 │
 ├── app/
 │   ├── app.py
@@ -138,6 +142,8 @@ Student-Performance-Predictor/
 │
 ├── tests/
 │   ├── test_explain_additivity.py
+│   ├── test_intervals.py
+│   ├── test_api.py
 │
 ├── logs/
 ├── notebooks/
@@ -336,12 +342,12 @@ Results are saved to `reports/fairness_audit.csv` and served live through the da
 
 Implemented a FastAPI application (`app/app.py`) exposing:
 - `GET /`: health check
-- `POST /predict`: accepts a student's demographic and preparation details as JSON, returns the predicted math score, the base value, and the per-feature contribution breakdown
+- `POST /predict`: accepts a student's demographic and preparation details as JSON, returns the predicted math score, an 80% prediction interval, the base value, and the per-feature contribution breakdown
 - `GET /model-info`: real metrics from the last training run, read from `artifacts/metrics.json`
 - `GET /fairness-audit`: the subgroup fairness audit results, read from `reports/fairness_audit.csv`
 - `GET /dataset-info`: live summary statistics, computed on demand directly from `data/raw/students.csv`
 
-Input validation for `/predict` is handled automatically through a Pydantic model (`StudentInput`), which rejects malformed or incomplete requests with a clear error before they ever reach the model. FastAPI also auto-generates an interactive documentation page at `/docs`.
+Input validation for `/predict` is handled automatically through a Pydantic model (`StudentInput`), which rejects malformed or incomplete requests with a clear error before they ever reach the model. Each categorical field is restricted to the categories the model was trained on, so an unknown value (for example a misspelled group) is rejected with a 422 error instead of being silently encoded as all zeros and producing a normal-looking but wrong prediction. FastAPI also auto-generates an interactive documentation page at `/docs`.
 
 ---
 
@@ -349,7 +355,7 @@ Input validation for `/predict` is handled automatically through a Pydantic mode
 
 Implemented a multi-page dashboard (`app/static/`), served directly through FastAPI's static file support at `/ui/`, with a persistent sidebar and six pages:
 
-- **Predict**: the original form, result, and SHAP contribution chart, now with one-click preset examples ("High support" / "Low support") that hold gender and race/ethnicity constant and vary only preparation-related factors, so the comparison isolates what it's meant to demonstrate
+- **Predict**: the form, the predicted score with its 80% prediction range, and the SHAP contribution chart with an on-screen check that baseline plus contributions equals the prediction, now with one-click preset examples ("High support" / "Low support") that hold gender and race/ethnicity constant and vary only preparation-related factors, so the comparison isolates what it's meant to demonstrate
 - **Model Performance**: the leakage before/after comparison and a live model comparison chart, fetched from `/model-info`
 - **Fairness Audit**: the full subgroup breakdown from Phase 11, fetched from `/fairness-audit` and rendered with the same diverging bar style used on the Predict page, so the visual language stays consistent across the app
 - **Dataset Overview**: live stats and category distributions, fetched from `/dataset-info`
@@ -359,6 +365,15 @@ Implemented a multi-page dashboard (`app/static/`), served directly through Fast
 Every page's data is fetched from a real endpoint on first visit rather than hardcoded into the frontend, so the dashboard always reflects whatever the model, audit, and dataset currently say, so retraining or re-running the audit updates what the dashboard shows without any frontend change required.
 
 Built with plain HTML, CSS, and JavaScript (no framework, no build step), styled around a deliberate ink-and-gold design system, using Geist (an open-source typeface) rather than a default framework font.
+
+### Phase 14: Prediction Intervals and Input Safety
+
+A single predicted number implies more certainty than this model has, so every prediction is reported with a range.
+
+- **Method:** 5-fold cross-validation on the training set produces out-of-fold residuals (each training student is predicted by a model that never saw them). The 10th and 90th percentiles of those errors give the offsets for an 80% interval, saved to `artifacts/intervals.json`. A prediction's interval is the prediction plus those offsets, clipped to the valid 0 to 100 range. The held-out test set is not used to build the interval, only to check it afterwards.
+- **Calibration:** on the held-out test set, 79.5% of real scores fell inside the 80% interval, so the interval does what it claims. The average width is about 34 points on a 100-point scale, which honestly reflects how little five background factors can pin down.
+- **Limitation:** the same offsets apply to every student, but error is not equal across groups. Measured coverage is lower for groups the model predicts less accurately (for example Group E and students on free or reduced lunch), so the interval is least reliable where the model is weakest.
+- **Input safety:** categorical API inputs are restricted to trained categories (see Phase 12).
 
 ---
 
@@ -389,6 +404,10 @@ With `reading_score` and `writing_score` removed, using only demographic and pre
 
 The tuned Random Forest did not outperform Linear Regression on the held-out test set, so Linear Regression was automatically selected as the final model. The higher RMSE compared to the earlier (leaked) version is expected and correct, because it reflects the model being evaluated on a genuinely harder, more realistic problem. Because the final model is linear, per-prediction SHAP explanations (Phase 10) are computed exactly rather than approximated.
 
+### Wider model comparison
+
+`src/models/compare_models.py` evaluates eleven regression models (including Ridge, Lasso, gradient boosting, k-nearest neighbors, support vector regression and a small neural network) under identical conditions: the same leakage-free features and split, preprocessing refit inside every cross-validation fold, and repeated 5-fold cross-validation on the training set. Results are saved to `reports/model_comparison.csv`. The linear models performed best, and the top models differ by less than the fold-to-fold noise, so more complex models do not help. The limit comes from the information in the five features, not from the choice of algorithm.
+
 See Phase 11 above for how this accuracy breaks down across demographic subgroups, and the dashboard's Model Performance page for the same numbers presented live.
 
 ---
@@ -414,7 +433,7 @@ pip install -r requirements.txt
 python -m src.pipeline.training_pipeline
 ```
 
-This runs ingestion → validation → feature engineering → preprocessing → training → tuning → model selection, and saves `artifacts/model.pkl`, `artifacts/preprocessor.pkl`, `artifacts/background_data.pkl`, and `artifacts/metrics.json`.
+This runs ingestion → validation → feature engineering → preprocessing → training → tuning → model selection, and saves `artifacts/model.pkl`, `artifacts/preprocessor.pkl`, `artifacts/background_data.pkl`, `artifacts/metrics.json`, and `artifacts/intervals.json`.
 
 ### Step 4: Run the Fairness Audit
 
@@ -459,7 +478,7 @@ curl -X POST http://127.0.0.1:8000/predict \
 pytest -q
 ```
 
-Runs the automated tests, including a check that the explanation bars add up to the prediction for every one of the 240 possible inputs. Requires the model to be trained first.
+Runs the automated tests, including a check that the explanation bars add up to the prediction for every one of the 240 possible inputs, a calibration check for the prediction intervals, and API contract tests. Requires the model to be trained first.
 
 ---
 
@@ -478,6 +497,9 @@ Runs the automated tests, including a check that the explanation bars add up to 
 - Inference pipeline design
 - Model explainability using SHAP (Shapley values)
 - Subgroup fairness analysis, separating model reasoning from model accuracy
+- Prediction intervals from out-of-fold residuals, with calibration checked on held-out data
+- Fair model comparison under identical cross-validated conditions
+- Automated testing, including a regression test over all 240 possible inputs
 - REST API development with FastAPI and Pydantic
 - Live, data-backed dashboard design: every page reads from a real endpoint, never hardcoded
 - Structured logging
@@ -493,7 +515,9 @@ Development completed up to:
 - Per-prediction explainability (SHAP)
 - Subgroup fairness audit across the full test set
 - FastAPI REST API with automatic request validation and metrics/audit/dataset endpoints
+- Prediction intervals and strict input validation
 - Full interactive dashboard with six live, data-backed pages
+- Automated tests for explanations, intervals and the API contract
 
 ---
 
@@ -502,7 +526,7 @@ Development completed up to:
 Planned enhancements:
 - Broader automated test coverage (currently the explanation layer)
 - Configuration file for paths and hyperparameters
-- Prediction intervals (uncertainty quantification) alongside point predictions
+- Interval coverage reported per demographic group in the fairness audit
 - Confounding analysis (e.g. checking whether the test-preparation effect holds within each parental-education subgroup, or is partly confounded by it)
 - Experiment tracking using MLflow
 - Docker containerization
