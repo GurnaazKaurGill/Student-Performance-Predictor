@@ -466,6 +466,48 @@ button[type="submit"].loading .btn-spinner {
   color: var(--ink-45);
 }
 
+.interval {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--gold-line);
+}
+
+.interval-track {
+  position: relative;
+  height: 8px;
+  background: rgba(21, 23, 28, 0.08);
+  border-radius: 999px;
+  margin: 6px 0 12px 0;
+}
+
+.interval-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--gold);
+  opacity: 0.55;
+  border-radius: 999px;
+  transition: left 0.5s var(--ease), width 0.5s var(--ease);
+}
+
+.interval-marker {
+  position: absolute;
+  top: -4px;
+  width: 3px;
+  height: 16px;
+  margin-left: -1.5px;
+  background: var(--ink);
+  border-radius: 2px;
+  transition: left 0.5s var(--ease);
+}
+
+.interval-text {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ink-70);
+}
+
 .explanation {
   margin-top: 22px;
   padding-top: 20px;

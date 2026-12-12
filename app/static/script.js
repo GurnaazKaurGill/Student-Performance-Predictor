@@ -32,6 +32,10 @@ const submitButton = form.querySelector("button[type='submit']");
 const resultEmpty = document.getElementById("result-empty");
 const resultBox = document.getElementById("result");
 const scoreNumber = document.getElementById("score-number");
+const intervalBox = document.getElementById("interval");
+const intervalFill = document.getElementById("interval-fill");
+const intervalMarker = document.getElementById("interval-marker");
+const intervalText = document.getElementById("interval-text");
 
 const explanationBox = document.getElementById("explanation");
 const baseValueSpan = document.getElementById("base-value");
@@ -109,6 +113,23 @@ form.addEventListener("submit", async function (event) {
     }
 
     scoreNumber.textContent = data.predicted_math_score;
+
+    // A single number implies more certainty than the model has, so the
+    // prediction is shown together with a range drawn on the 0 to 100 scale.
+    if (data.interval) {
+      const { lower, upper, level } = data.interval;
+      intervalFill.style.left = `${lower}%`;
+      intervalFill.style.width = `${upper - lower}%`;
+      intervalMarker.style.left = `${data.predicted_math_score}%`;
+      intervalText.textContent =
+        `${Math.round(level * 100)}% prediction range: ${lower.toFixed(1)} to ` +
+        `${upper.toFixed(1)}. The range is wide because only five background ` +
+        `factors are known, and the model explains a modest share of the ` +
+        `differences between students.`;
+      intervalBox.classList.remove("hidden");
+    } else {
+      intervalBox.classList.add("hidden");
+    }
     resultBox.classList.remove("hidden");
 
     baseValueSpan.textContent = data.base_value;
