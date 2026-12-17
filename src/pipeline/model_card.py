@@ -26,6 +26,7 @@ import pandas as pd
 import sklearn
 
 from src.models.intervals import load_intervals
+from src.pipeline.explain_pipeline import explainer_description
 
 DEVELOPER = "Gurnaaz Kaur Gill"
 
@@ -210,7 +211,7 @@ def build_model_card() -> dict:
             {"label": "Task", "value": "Regression: predict a student's math score (0 to 100)"},
             {"label": "Inputs", "value": "Gender, race/ethnicity, parental level of education, lunch type, test preparation course"},
             {"label": "Trained", "value": trained},
-            {"label": "Explanations", "value": "SHAP (exact for a linear model)"},
+            {"label": "Explanations", "value": explainer_description(joblib.load("artifacts/model.pkl"))},
         ],
         "intended_use": {
             "primary": [

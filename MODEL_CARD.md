@@ -7,7 +7,7 @@
 - **Task:** Regression: predict a student's math score (0 to 100)
 - **Inputs:** Gender, race/ethnicity, parental level of education, lunch type, test preparation course
 - **Trained:** 12 Dec 2026
-- **Explanations:** SHAP (exact for a linear model)
+- **Explanations:** SHAP LinearExplainer (exact for a linear model)
 
 ## Intended use
 

@@ -53,9 +53,12 @@ class ExplainPipeline:
         self.preprocessor = joblib.load(preprocessor_path)
         background_data = joblib.load(background_path)
 
-        self.explainer = shap.LinearExplainer(self.model, background_data)
+        self.explainer = self._build_explainer(self.model, background_data)
         self.raw_feature_names = self.preprocessor.get_feature_names_out()
-        self.base_value = round(float(self.explainer.expected_value), 2)
+        # expected_value is a plain number for linear models but a length-1
+        # array for tree models, so it is normalised once, here.
+        self.exact_base_value = float(np.ravel(self.explainer.expected_value)[0])
+        self.base_value = round(self.exact_base_value, 2)
 
         # feature -> list of (column index, category label or None)
         self.feature_columns = self._group_columns()
@@ -65,6 +68,29 @@ class ExplainPipeline:
     # ------------------------------------------------------------------
     # helpers
     # ------------------------------------------------------------------
+    def _build_explainer(self, model, background_data):
+        """
+        Chooses the SHAP explainer that matches the model type, so the
+        explanation code keeps working whichever model training selects:
+
+          - linear models (Linear Regression, Ridge, Lasso): LinearExplainer
+          - tree ensembles (Random Forest, gradient boosting): TreeExplainer
+
+        Both give values that add up exactly to the model's prediction.
+        Anything else is refused clearly rather than explained wrongly.
+        """
+        if hasattr(model, "coef_"):
+            self.explainer_kind = "linear"
+            return shap.LinearExplainer(model, background_data)
+        if hasattr(model, "estimators_") or hasattr(model, "tree_"):
+            self.explainer_kind = "tree"
+            return shap.TreeExplainer(model)
+        raise NotImplementedError(
+            f"Explanations support linear and tree-based models, not "
+            f"{type(model).__name__}. Add an explainer for it in "
+            f"ExplainPipeline._build_explainer before using it."
+        )
+
     def _title_case(self, text: str) -> str:
         """Capitalise each word without mangling apostrophes the way
         str.title() does ("bachelor's degree" -> "Bachelor's Degree")."""
@@ -91,7 +117,7 @@ class ExplainPipeline:
 
             base + row.sum() == model prediction   (exactly, up to float error)
         """
-        shap_values = self.explainer.shap_values(X)
+        shap_values = np.asarray(self.explainer.shap_values(X))
         totals = {
             col: shap_values[:, [idx for idx, _ in entries]].sum(axis=1)
             for col, entries in self.feature_columns.items()
@@ -136,3 +162,13 @@ class ExplainPipeline:
             "base_value": self.base_value,
             "contributions": contributions,
         }
+
+
+def explainer_description(model) -> str:
+    """One-line description of how a model's explanations are computed,
+    for documentation such as the model card."""
+    if hasattr(model, "coef_"):
+        return "SHAP LinearExplainer (exact for a linear model)"
+    if hasattr(model, "estimators_") or hasattr(model, "tree_"):
+        return "SHAP TreeExplainer (exact for tree-based models)"
+    return "No explainer available for this model type"

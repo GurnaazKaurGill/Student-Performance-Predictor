@@ -107,7 +107,7 @@ def run_audit():
     squared_errors = (predictions - y_test) ** 2
 
     # Safety check: the per-feature totals must reproduce every prediction.
-    exact_base = float(explain_pipeline.explainer.expected_value)
+    exact_base = explain_pipeline.exact_base_value
     gap = np.abs(exact_base + totals.sum(axis=1).values - predictions).max()
     if gap > 1e-6:
         raise RuntimeError(f"SHAP additivity check failed (max gap {gap:.6f}); audit stopped.")
