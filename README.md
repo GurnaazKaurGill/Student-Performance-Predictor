@@ -149,6 +149,7 @@ Student-Performance-Predictor/
 │   ├── test_api.py
 │   ├── test_reports.py
 │   ├── test_model_card.py
+│   ├── test_explainer_types.py
 │
 ├── logs/
 ├── notebooks/
@@ -323,9 +324,9 @@ Implemented `PredictPipeline`, which:
 
 ### Phase 10: Explainability
 
-Implemented `ExplainPipeline`, using SHAP (`shap.LinearExplainer`), which:
+Implemented `ExplainPipeline`, using SHAP, which chooses the explainer to match the model type: `LinearExplainer` for linear models and `TreeExplainer` for tree ensembles such as Random Forest. Any other model type is refused with a clear error rather than explained wrongly. It:
 - Loads the saved model, preprocessor, and background data sample
-- Computes exact SHAP values for a single prediction (exact, not approximated, since the final model is Linear Regression)
+- Computes exact SHAP values for a single prediction (exact for both linear and tree models, so the explanation keeps working whichever model training selects; automated tests run a Random Forest through it to prove this)
 - Returns a base value (the average prediction across the background sample) and a list of each relevant feature's contribution, in math-score points, sorted by magnitude
 - Each feature's contribution is the sum of its SHAP values across all of that feature's one-hot columns, including the columns for categories the student does not have. This makes the base value plus the contributions equal the prediction exactly, and automated tests verify it across all 240 possible inputs
 
